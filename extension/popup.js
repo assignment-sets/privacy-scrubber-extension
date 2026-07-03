@@ -9,12 +9,14 @@ const copyBtn = document.getElementById("copy-btn");
 const statusDiv = document.getElementById("status");
 
 let originalArrayBuffer = null; 
+let currentImageObject = null; // Caches active image layout for real-time box redraws
 let isDrawing = false;
 let startX, startY;
 
 async function loadWasm() {
   try {
     const wasmUrl = chrome.runtime.getURL("pkg/privacy_scrubber_bg.wasm");
+    // Pass the absolute path inside the mandatory runtime configuration block
     await init({ module_or_path: wasmUrl });
     
     statusDiv.textContent = "Wasm ready. Paste an image URL or use context menu.";
@@ -59,7 +61,7 @@ function processMetadataRemoval(buffer) {
     
     statusDiv.textContent = "Metadata stripped! Drag structural boxes on canvas to blur areas.";
     downloadBtn.disabled = false;
-    copyBtn.disabled = false; // Enable copy button along with download
+    copyBtn.disabled = false; 
   } catch (err) {
     statusDiv.textContent = `Scrub processing failed: ${err}`;
   }
@@ -74,6 +76,7 @@ function renderBytesToCanvas(bytes) {
     canvas.width = img.width;
     canvas.height = img.height;
     ctx.drawImage(img, 0, 0);
+    currentImageObject = img; // Cache reference for live outline tracing updates
     URL.revokeObjectURL(url);
   };
   img.src = url;
@@ -96,6 +99,23 @@ canvas.addEventListener("mousedown", (e) => {
   isDrawing = true;
 });
 
+canvas.addEventListener("mousemove", (e) => {
+  if (!isDrawing || !currentImageObject) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const currentX = Math.floor((e.clientX - rect.left) * (canvas.width / rect.width));
+  const currentY = Math.floor((e.clientY - rect.top) * (canvas.height / rect.height));
+
+  // Clear previous box artifacts by drawing clean cached frame
+  ctx.drawImage(currentImageObject, 0, 0);
+
+  // Draw updated selection boundaries
+  ctx.strokeStyle = "#f5c2e7"; 
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);    
+  ctx.strokeRect(startX, startY, currentX - startX, currentY - startY);
+});
+
 canvas.addEventListener("mouseup", (e) => {
   if (!isDrawing) return;
   isDrawing = false;
@@ -109,7 +129,11 @@ canvas.addEventListener("mouseup", (e) => {
   const width = Math.abs(endX - startX);
   const height = Math.abs(endY - startY);
 
-  if (width < 5 || height < 5) return; 
+  if (width < 5 || height < 5) {
+    // If user clicked without moving enough, clear the draft line selection
+    if (currentImageObject) ctx.drawImage(currentImageObject, 0, 0);
+    return;
+  } 
 
   try {
     statusDiv.textContent = "Wasm computing region blur...";
@@ -136,16 +160,12 @@ downloadBtn.addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
-// Clipboard API integration to copy raw image data directly
 copyBtn.addEventListener("click", async () => {
   if (!originalArrayBuffer) return;
   try {
     statusDiv.textContent = "Copying image data...";
-    
-    // Convert current buffer straight into a standard PNG blob
     const blob = new Blob([originalArrayBuffer], { type: "image/png" });
     
-    // Write image directly to the system clipboard
     await navigator.clipboard.write([
       new ClipboardItem({ [blob.type]: blob })
     ]);
