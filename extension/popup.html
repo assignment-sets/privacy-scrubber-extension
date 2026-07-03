@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      width: 460px; /* Widened slightly to fit the new button cleanly */
+      margin: 0;
+      padding: 15px;
+      background: #1e1e2e;
+      color: #cdd6f4;
+    }
+    h3 { margin-top: 0; color: #f5c2e7; }
+    .controls {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    input[type="text"] {
+      flex: 1;
+      background: #313244;
+      border: 1px solid #45475a;
+      color: #cdd6f4;
+      padding: 6px 12px;
+      border-radius: 4px;
+    }
+    button {
+      background: #89b4fa;
+      border: none;
+      color: #11111b;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+    #copy-btn { background: #a6e3a1; } /* Green color for distinct look */
+    button:disabled { background: #585b70; cursor: not-allowed; color: #7f849c; }
+    #canvas-container {
+      position: relative;
+      max-height: 400px;
+      overflow: auto;
+      border: 2px dashed #45475a;
+      border-radius: 6px;
+      background: #11111b;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    canvas {
+      display: block;
+      cursor: crosshair;
+    }
+    #status {
+      font-size: 12px;
+      color: #a6adc8;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h3>Local Privacy Scrubber</h3>
+  
+  <div class="controls">
+    <input type="text" id="url-input" placeholder="Paste image URL..." />
+    <button id="load-btn">Load</button>
+    <button id="download-btn" disabled>Download</button>
+    <button id="copy-btn" disabled>Copy Image</button>
+  </div>
+
+  <div id="canvas-container">
+    <canvas id="image-canvas"></canvas>
+  </div>
+
+  <div id="status">Initializing WebAssembly module...</div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
