@@ -8,15 +8,18 @@ const downloadBtn = document.getElementById("download-btn");
 const copyBtn = document.getElementById("copy-btn");
 const statusDiv = document.getElementById("status");
 
+// --- EXTENSION STATE ---
 let originalArrayBuffer = null; 
 let currentImageObject = null; 
 let isDrawing = false;
 let startX, startY;
+let currentMimeType = "image/png"; // Tracks real image format dynamically (image/jpeg, image/png)
 
 async function loadWasm() {
   try {
     const wasmUrl = chrome.runtime.getURL("pkg/privacy_scrubber_bg.wasm");
     await init({ module_or_path: wasmUrl });
+    
     statusDiv.textContent = "Wasm ready. Paste an image URL or use context menu.";
     checkPendingImage();
   } catch (err) {
@@ -40,6 +43,10 @@ async function fetchAndProcessImage(url) {
   try {
     const response = await fetch(url);
     const blob = await response.blob();
+    
+    // CAPTURE REAL MIME TYPE: e.g. "image/jpeg" or "image/png"
+    currentMimeType = blob.type; 
+    
     const arrayBuffer = await blob.arrayBuffer();
     processMetadataRemoval(arrayBuffer);
   } catch (err) {
@@ -79,6 +86,12 @@ function renderBytesToCanvas(bytes) {
   img.src = url;
 }
 
+// Helper tool to extract clean extension names from MIME strings
+function getFileExtension(mimeType) {
+  if (mimeType === "image/jpeg" || mimeType === "image/jpg") return "jpg";
+  return "png";
+}
+
 // --- UI EVENT BINDINGS ---
 
 loadBtn.addEventListener("click", async () => {
@@ -106,8 +119,8 @@ canvas.addEventListener("mousemove", (e) => {
   ctx.drawImage(currentImageObject, 0, 0);
 
   ctx.strokeStyle = "#f5c2e7"; 
-  ctx.lineWidth = Math.max(2, Math.floor(canvas.width / 300)); // Scales bounding box stroke thickness on huge images
-  ctx.setLineDash([canvas.width / 100, canvas.width / 150]);   // Scales dashes proportionally
+  ctx.lineWidth = Math.max(2, Math.floor(canvas.width / 300)); 
+  ctx.setLineDash([canvas.width / 100, canvas.width / 150]);   
   ctx.strokeRect(startX, startY, currentX - startX, currentY - startY);
 });
 
@@ -133,7 +146,6 @@ canvas.addEventListener("mouseup", (e) => {
     statusDiv.textContent = "Wasm computing region blur...";
     const uint8Array = new Uint8Array(originalArrayBuffer);
     
-    // Scale blur radius based on image size so it actually obscures info on high-res photos
     const baseRadius = 15.0;
     const dynamicRadius = Math.max(baseRadius, (canvas.width / 400) * baseRadius);
 
@@ -149,12 +161,15 @@ canvas.addEventListener("mouseup", (e) => {
 
 downloadBtn.addEventListener("click", () => {
   if (!originalArrayBuffer) return;
-  const blob = new Blob([originalArrayBuffer], { type: "image/png" });
+  
+  // DYNAMIC COMPILATION: Uses real MIME type and proper extension mapping
+  const ext = getFileExtension(currentMimeType);
+  const blob = new Blob([originalArrayBuffer], { type: currentMimeType });
   const url = URL.createObjectURL(blob);
   
   const a = document.createElement("a");
   a.href = url;
-  a.download = "scrubbed_image.png";
+  a.download = `scrubbed_image.${ext}`;
   a.click();
   URL.revokeObjectURL(url);
 });
@@ -163,14 +178,28 @@ copyBtn.addEventListener("click", async () => {
   if (!originalArrayBuffer) return;
   try {
     statusDiv.textContent = "Copying image data...";
-    const blob = new Blob([originalArrayBuffer], { type: "image/png" });
+    
+    // Try to write the raw native format buffer directly to clipboard
+    const blob = new Blob([originalArrayBuffer], { type: currentMimeType });
     await navigator.clipboard.write([
       new ClipboardItem({ [blob.type]: blob })
     ]);
+    
     statusDiv.textContent = "Image copied to clipboard! Ready to paste.";
   } catch (err) {
-    statusDiv.textContent = `Copy failed: ${err}`;
-    console.error(err);
+    // FALLBACK SAFETY: If OS rejects raw JPEG clipboard writes, force fall back to PNG presentation format
+    try {
+      statusDiv.textContent = "Format rejected by OS. Converting to PNG payload...";
+      canvas.toBlob(async (pngBlob) => {
+        await navigator.clipboard.write([
+          new ClipboardItem({ ["image/png"]: pngBlob })
+        ]);
+        statusDiv.textContent = "Image copied to clipboard (as PNG)!";
+      }, "image/png");
+    } catch (fallbackErr) {
+      statusDiv.textContent = `Copy failed: ${fallbackErr}`;
+      console.error(err);
+    }
   }
 });
 
