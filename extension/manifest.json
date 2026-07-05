@@ -6,7 +6,10 @@
   "permissions": [
     "contextMenus",
     "activeTab",
-    "storage" 
+    "storage"
+  ],
+  "host_permissions": [
+    "file:///*"
   ],
   "background": {
     "service_worker": "background.js"
