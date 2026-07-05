@@ -9,16 +9,14 @@ const copyBtn = document.getElementById("copy-btn");
 const statusDiv = document.getElementById("status");
 
 let originalArrayBuffer = null; 
-let currentImageObject = null; // Caches active image layout for real-time box redraws
+let currentImageObject = null; 
 let isDrawing = false;
 let startX, startY;
 
 async function loadWasm() {
   try {
     const wasmUrl = chrome.runtime.getURL("pkg/privacy_scrubber_bg.wasm");
-    // Pass the absolute path inside the mandatory runtime configuration block
     await init({ module_or_path: wasmUrl });
-    
     statusDiv.textContent = "Wasm ready. Paste an image URL or use context menu.";
     checkPendingImage();
   } catch (err) {
@@ -43,7 +41,6 @@ async function fetchAndProcessImage(url) {
     const response = await fetch(url);
     const blob = await response.blob();
     const arrayBuffer = await blob.arrayBuffer();
-    
     processMetadataRemoval(arrayBuffer);
   } catch (err) {
     statusDiv.textContent = "Error importing URL. CORS restrictions or invalid path.";
@@ -76,7 +73,7 @@ function renderBytesToCanvas(bytes) {
     canvas.width = img.width;
     canvas.height = img.height;
     ctx.drawImage(img, 0, 0);
-    currentImageObject = img; // Cache reference for live outline tracing updates
+    currentImageObject = img; 
     URL.revokeObjectURL(url);
   };
   img.src = url;
@@ -106,13 +103,11 @@ canvas.addEventListener("mousemove", (e) => {
   const currentX = Math.floor((e.clientX - rect.left) * (canvas.width / rect.width));
   const currentY = Math.floor((e.clientY - rect.top) * (canvas.height / rect.height));
 
-  // Clear previous box artifacts by drawing clean cached frame
   ctx.drawImage(currentImageObject, 0, 0);
 
-  // Draw updated selection boundaries
   ctx.strokeStyle = "#f5c2e7"; 
-  ctx.lineWidth = 2;
-  ctx.setLineDash([6, 4]);    
+  ctx.lineWidth = Math.max(2, Math.floor(canvas.width / 300)); // Scales bounding box stroke thickness on huge images
+  ctx.setLineDash([canvas.width / 100, canvas.width / 150]);   // Scales dashes proportionally
   ctx.strokeRect(startX, startY, currentX - startX, currentY - startY);
 });
 
@@ -130,7 +125,6 @@ canvas.addEventListener("mouseup", (e) => {
   const height = Math.abs(endY - startY);
 
   if (width < 5 || height < 5) {
-    // If user clicked without moving enough, clear the draft line selection
     if (currentImageObject) ctx.drawImage(currentImageObject, 0, 0);
     return;
   } 
@@ -138,7 +132,12 @@ canvas.addEventListener("mouseup", (e) => {
   try {
     statusDiv.textContent = "Wasm computing region blur...";
     const uint8Array = new Uint8Array(originalArrayBuffer);
-    const blurredBytes = blur_region(uint8Array, x, y, width, height, 15.0);
+    
+    // Scale blur radius based on image size so it actually obscures info on high-res photos
+    const baseRadius = 15.0;
+    const dynamicRadius = Math.max(baseRadius, (canvas.width / 400) * baseRadius);
+
+    const blurredBytes = blur_region(uint8Array, x, y, width, height, dynamicRadius);
     
     originalArrayBuffer = blurredBytes.buffer; 
     renderBytesToCanvas(blurredBytes);
@@ -165,11 +164,9 @@ copyBtn.addEventListener("click", async () => {
   try {
     statusDiv.textContent = "Copying image data...";
     const blob = new Blob([originalArrayBuffer], { type: "image/png" });
-    
     await navigator.clipboard.write([
       new ClipboardItem({ [blob.type]: blob })
     ]);
-    
     statusDiv.textContent = "Image copied to clipboard! Ready to paste.";
   } catch (err) {
     statusDiv.textContent = `Copy failed: ${err}`;
