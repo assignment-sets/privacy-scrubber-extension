@@ -13,7 +13,7 @@ let originalArrayBuffer = null;
 let currentImageObject = null; 
 let isDrawing = false;
 let startX, startY;
-let currentMimeType = "image/png"; // Tracks real image format dynamically (image/jpeg, image/png)
+let currentMimeType = "image/png"; 
 
 async function loadWasm() {
   try {
@@ -44,9 +44,7 @@ async function fetchAndProcessImage(url) {
     const response = await fetch(url);
     const blob = await response.blob();
     
-    // CAPTURE REAL MIME TYPE: e.g. "image/jpeg" or "image/png"
     currentMimeType = blob.type; 
-    
     const arrayBuffer = await blob.arrayBuffer();
     processMetadataRemoval(arrayBuffer);
   } catch (err) {
@@ -86,9 +84,10 @@ function renderBytesToCanvas(bytes) {
   img.src = url;
 }
 
-// Helper tool to extract clean extension names from MIME strings
+// FIX: Added explicit evaluation check block for target webp mapping
 function getFileExtension(mimeType) {
   if (mimeType === "image/jpeg" || mimeType === "image/jpg") return "jpg";
+  if (mimeType === "image/webp") return "webp";
   return "png";
 }
 
@@ -162,7 +161,6 @@ canvas.addEventListener("mouseup", (e) => {
 downloadBtn.addEventListener("click", () => {
   if (!originalArrayBuffer) return;
   
-  // DYNAMIC COMPILATION: Uses real MIME type and proper extension mapping
   const ext = getFileExtension(currentMimeType);
   const blob = new Blob([originalArrayBuffer], { type: currentMimeType });
   const url = URL.createObjectURL(blob);
@@ -178,16 +176,12 @@ copyBtn.addEventListener("click", async () => {
   if (!originalArrayBuffer) return;
   try {
     statusDiv.textContent = "Copying image data...";
-    
-    // Try to write the raw native format buffer directly to clipboard
     const blob = new Blob([originalArrayBuffer], { type: currentMimeType });
     await navigator.clipboard.write([
       new ClipboardItem({ [blob.type]: blob })
     ]);
-    
     statusDiv.textContent = "Image copied to clipboard! Ready to paste.";
   } catch (err) {
-    // FALLBACK SAFETY: If OS rejects raw JPEG clipboard writes, force fall back to PNG presentation format
     try {
       statusDiv.textContent = "Format rejected by OS. Converting to PNG payload...";
       canvas.toBlob(async (pngBlob) => {
